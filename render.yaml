@@ -1,0 +1,29 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Dashboard → New → Blueprint → pick this repository → Apply.
+
+databases:
+  - name: premieres-neiges-db
+    plan: free            # expires 30 days after creation; use 0.1c-256mb to keep it
+    region: frankfurt
+    databaseName: premieres_neiges
+    user: premieres_neiges
+
+services:
+  - type: web
+    name: premieres-neiges
+    runtime: python
+    plan: free            # sleeps after 15 min idle; use 0.5c-512mb to stay awake
+    region: frankfurt     # same region as the database (private connection)
+    buildCommand: pip install -r requirements.txt
+    # One process, several threads: plenty for a few hundred guests.
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: premieres-neiges-db
+          property: connectionString
+      - key: ADMIN_KEY      # organiser link: https://<app>.onrender.com/#admin=<value>
+        generateValue: true
