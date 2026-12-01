@@ -392,6 +392,14 @@ label, .label, legend.label {
 .toast.leaving { opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.96); filter: blur(6px); } }
 
+/* ── Paillettes: one canvas above everything, never in the way ─────────── */
+
+.sparkles {
+  position: fixed; inset: 0; z-index: 20;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+
 /* ── Larger screens ────────────────────────────────────────────────────── */
 
 @media (min-width: 640px) {

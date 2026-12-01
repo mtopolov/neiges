@@ -51,6 +51,156 @@
   const count = (n, one, many) => `${n} ${n > 1 ? many : one}`;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+  /* ── Paillettes ─────────────────────────────────────────────────────── */
+  // Sequins and star glints thrown from every click, and in larger handfuls
+  // when an action succeeds. Drawn on one canvas above the page; the loop
+  // only runs while something is in the air.
+
+  const sparkle = (() => {
+    const canvas = $('#sparkles');
+    const context = canvas.getContext('2d');
+    const COLORS = ['#ffc93f', '#ffc93f', '#ffe39a', '#f5a623', '#ffffff', '#a9d6ff', '#ffc2d6'];
+    const MAX = 700;
+    let width = 0, height = 0, pieces = [], frame = 0, last = 0;
+
+    function resize() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+
+    function throwOne(x, y, vx, vy, size, life) {
+      if (pieces.length >= MAX) pieces.shift();
+      pieces.push({
+        x, y, vx, vy, size, life,
+        age: 0,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        star: Math.random() < 0.4,
+        tilt: Math.random() * Math.PI,
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10),
+      });
+    }
+
+    function star(radius) {
+      context.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const r = i % 2 ? radius * 0.3 : radius;
+        const a = (i * Math.PI) / 4;
+        context.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      context.closePath();
+      context.fill();
+    }
+
+    function step(dt) {
+      context.clearRect(0, 0, width, height);
+      let kept = 0;
+      for (const p of pieces) {
+        p.age += dt;
+        if (p.age >= p.life || p.y > height + 40) continue;
+        pieces[kept] = p;
+        kept += 1;
+        p.vx *= 1 - 1.9 * dt;
+        p.vy = p.vy * (1 - 1.3 * dt) + 540 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.spin += p.spinSpeed * dt;
+        const t = p.age / p.life;
+        const fade = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+        const flip = Math.cos(p.spin); // a sequin turning in the light
+        const facing = Math.abs(flip);
+        context.save();
+        context.translate(p.x, p.y);
+        context.rotate(p.tilt);
+        context.globalAlpha = fade * (0.5 + 0.5 * facing);
+        context.fillStyle = p.color;
+        if (p.star) {
+          star(p.size * (0.55 + 0.55 * facing));
+        } else {
+          context.scale(flip || 0.01, 1);
+          context.beginPath();
+          context.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+          context.fill();
+          if (facing > 0.9) { // the flash when it faces you
+            context.globalAlpha = fade;
+            context.fillStyle = '#ffffff';
+            context.beginPath();
+            context.arc(-p.size * 0.12, -p.size * 0.12, p.size * 0.2, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+        context.restore();
+      }
+      pieces.length = kept;
+    }
+
+    function tick(now) {
+      step(Math.min((now - last) / 1000, 0.05));
+      last = now;
+      frame = pieces.length ? requestAnimationFrame(tick) : 0;
+    }
+
+    function start() {
+      if (!frame && pieces.length) {
+        last = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    }
+
+    // A handful thrown outwards from one point.
+    function burst(x, y, amount = 28, power = 1) {
+      if (!context || reducedMotion.matches) return;
+      for (let i = 0; i < amount; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (80 + Math.random() * 280) * power;
+        throwOne(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed - 110 * power,
+          3.5 + Math.random() * 5.5 * power, 0.9 + Math.random() * 1.1);
+      }
+      start();
+    }
+
+    // The same, from the middle of an element (kept inside the screen).
+    function from(element, amount, power) {
+      if (!element || !element.isConnected) return;
+      const box = element.getBoundingClientRect();
+      burst(
+        Math.min(width - 8, Math.max(8, box.left + box.width / 2)),
+        Math.min(height - 8, Math.max(8, box.top + box.height / 2)),
+        amount, power);
+    }
+
+    // A shower over the whole screen.
+    function rain(amount = 170) {
+      if (!context || reducedMotion.matches) return;
+      for (let i = 0; i < amount; i += 1) {
+        throwOne(Math.random() * width, -20 - Math.random() * height * 0.45,
+          (Math.random() - 0.5) * 120, 60 + Math.random() * 240,
+          4 + Math.random() * 7, 1.7 + Math.random() * 1.3);
+      }
+      start();
+    }
+
+    let resizeTimer = 0;
+    window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 150); });
+    resize();
+
+    // Every click or tap, wherever it lands. A click made from the keyboard
+    // has no position: it sparkles from the control itself.
+    document.addEventListener('click', (event) => {
+      if (event.detail === 0 || (event.clientX === 0 && event.clientY === 0)) {
+        if (event.target instanceof Element) from(event.target, 28);
+      } else {
+        burst(event.clientX, event.clientY, 28);
+      }
+    }, true);
+
+    return { burst, from, rain };
+  })();
+
   /* ── Who am I on this device ────────────────────────────────────────── */
 
   // Rights live on the server: creating a table sets a cookie, and /api/state
@@ -334,12 +484,15 @@
       deleteButton.classList.toggle('armed', deleteArmed);
     }
 
+    // Runs one action on this table; resolves to true when it succeeded.
     async function run(task) {
-      if (busy) return;
+      if (busy) return false;
       busy = true;
       paint(table, true);
+      let done = false;
       try {
         await task();
+        done = true;
       } catch (error) {
         toast(error.message, 'error');
       } finally {
@@ -347,6 +500,7 @@
         await refresh();
         if (cards.has(tableId)) paint(table, true);
       }
+      return done;
     }
 
     function submitSeat(event) {
@@ -370,7 +524,8 @@
           mode = 'idle';
           toast(`C’est noté, ${guest} : votre place est réservée.`);
         }
-      }).then(() => {
+      }).then((done) => {
+        if (done) sparkle.from(guests.lastElementChild || root, 46, 1.5);
         if (mode === 'seat') seatInput.focus();
       });
     }
@@ -391,7 +546,7 @@
         await api('DELETE', `/api/seats/${seat.id}`);
         if (mine.delete(seat.id)) saveMine();
         toast('La place est de nouveau libre.');
-      });
+      }).then((done) => { if (done) sparkle.from(planBox, 24); });
     }
 
     function submitEdit(event) {
@@ -406,7 +561,7 @@
         await api('PATCH', `/api/tables/${tableId}`, { body: { name: nextName, capacity: capacity.value } });
         mode = 'idle';
         toast('Table mise à jour.');
-      });
+      }).then((done) => { if (done) sparkle.from(planBox, 36, 1.3); });
     }
 
     function removeTable() {
@@ -418,9 +573,12 @@
         return;
       }
       clearTimeout(deleteTimer);
+      const box = root.getBoundingClientRect();
       run(async () => {
         await api('DELETE', `/api/tables/${tableId}`);
         toast('Table supprimée.');
+      }).then((done) => {
+        if (done) sparkle.burst(box.left + box.width / 2, Math.max(40, box.top + Math.min(box.height, 240) / 2), 44, 1.4);
       });
     }
 
@@ -651,6 +809,7 @@
       toggleCreate(false);
       await refresh();
       goToTable(created.id);
+      sparkle.rain();
       toast('Table créée. Partagez la page pour que les autres s’y installent.');
     } catch (error) {
       toast(error.message, 'error');
